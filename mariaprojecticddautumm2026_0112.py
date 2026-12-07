@@ -36,8 +36,12 @@ def load_tasks():
         saved_tasks = json.load(file)
         #I close the file
         file.close()
-        #I give back the list that I loaded
-        return saved_tasks
+        #CHANGED: the file can have valid json that is not a list (for example {}), so I check it
+        if isinstance(saved_tasks, list):
+            #I give back the list that I loaded
+            return saved_tasks
+        else:
+            return []
     #FileNotFoundError: the file does not exist yet. ValueError: the file is empty or damaged
     except (FileNotFoundError, ValueError):
         return []
@@ -50,6 +54,11 @@ def save_tasks():
     json.dump(tasks, file)
     #I close the file so the data is saved
     file.close()
+
+#CHANGED: new function. a year is a leap year if it is divisible by 4,
+#except the years divisible by 100 that are not divisible by 400
+def is_leap_year(year):
+    return (year % 4 == 0 and year % 100 != 0) or year % 400 == 0
 
 #I define a function that shows all the tasks
 def show_tasks():
@@ -64,6 +73,12 @@ def show_tasks():
         #the program checks if the task is done or not
         if task["Completed"] == True:
             status = "done"
+            #CHANGED: if the program saved if it was on time, I show it. .get is used because
+            #tasks saved by the old version do not have the "OnTime" key
+            if task.get("OnTime") == True:
+                status = "done on time"
+            elif task.get("OnTime") == False:
+                status = "done late"
         else:
             status = "pending"
         #the program prints the number, name, deadline and status
@@ -82,6 +97,7 @@ def ask_date(question):
         try:
             day = int(input("Day (a number from 1 to 31): "))
             month = input("Month (for example december): ").lower()
+            year = int(input("Year: "))
             #first check: the day has to be between 1 and 31
             if day < 1 or day > 31:
                 print("Please enter a day between 1 and 31!")
@@ -90,25 +106,22 @@ def ask_date(question):
                 print("Please write the name of the month correctly!")
             #third check: the day cannot be bigger than the days of that month
             #month_numbers[month] gives the number of the month. I subtract 1 because the list starts at 0
-            elif day > days_in_month[month_numbers[month] - 1]:
-                print("That month does not have that many days!")
-            #if the three checks are ok, the answer is correct and the loop stops
-            else:
-                answer = True
-        #if the user types letters in the day, the program shows a message instead of crashing
-        except ValueError:
-            print("Please enter a number for the day!")
-    #the program asks again until the year is correct
-    answer = False
-    while answer == False:
-        try:
-            year = int(input("Year: "))
-            if year < 2000 or year > 2100:
+            elif year < 2000 or year > 2100:
                 print("Please enter a year between 2000 and 2100!")
             else:
-                answer = True
+                max_day = days_in_month[month_numbers[month] - 1]
+                #CHANGED: february only has 29 days in a leap year
+                if month == "february" and not is_leap_year(year):
+                    max_day = 28
+                #fourth check: the day cannot be bigger than the days of that month
+                if day > max_day:
+                    print("That month does not have that many days!")
+                #if all the checks are ok, the answer is correct and the loop stops
+                else:
+                    answer = True
+        #if the user types letters in the day or the year, the program shows a message instead of crashing
         except ValueError:
-            print("Please enter a number!")
+            print("Please enter a number for the day and the year!")
     #I give back the three values together
     return day, month, year
 
@@ -135,8 +148,11 @@ while doing:
 
     #option 1: add a task
     if option == "1":
-        #I ask for the name of the task
-        task_name = input("Which task do you want to add? ")
+        #CHANGED: I ask for the name of the task until it is not empty. .strip() removes the spaces at the beginning and the end
+        task_name = input("Which task do you want to add? ").strip()
+        while task_name == "":
+            print("The task needs a name!")
+            task_name = input("Which task do you want to add? ").strip()
         #I ask for the deadline with the function ask_date. it gives back the day, the month and the year
         day, month, year = ask_date("Until which date do you have time to do it?")
         #I create a dictionary with the name, the deadline and the status (False means not done yet). then I add it to the list
@@ -179,15 +195,23 @@ while doing:
                 else:
                     #I ask for the date when the task was done
                     done_day, done_month, done_year = ask_date("On which date did you complete the task?")
-                    #I change the status to done (True) and I save it in the file
-                    task["Completed"] = True
-                    save_tasks()
 
                     #I change both dates into numbers to compare them
                     done_value = date_value(done_day, done_month, done_year)
                     limit_value = date_value(task["Day"], task["Month"], task["Year"])
                     #if the date when I did it is bigger than the deadline, I was late
-                    if done_value > limit_value:
+                    on_time = done_value <= limit_value
+
+                    #CHANGED: I change the status to done (True) and I also save the completion date and if it was on time,
+                    #so show_tasks can show it later, even after closing the program
+                    task["Completed"] = True
+                    task["DoneDay"] = done_day
+                    task["DoneMonth"] = done_month
+                    task["DoneYear"] = done_year
+                    task["OnTime"] = on_time
+                    save_tasks()
+
+                    if on_time == False:
                         #late message in red. Style.RESET_ALL turns off the color after the message
                         print(Fore.RED + random.choice(messages_late) + Style.RESET_ALL)
                     else:
